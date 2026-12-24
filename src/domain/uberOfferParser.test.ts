@@ -110,6 +110,31 @@ describe('parseUberOfferLines', () => {
     expect(parsed!.input.tripDurationMin).toBe(11);
   });
 
+  it('parses Trip Radar screenshot with NBSP spaces, background map Ganhos de hoje header, surge pins, and Viagem longa badge', () => {
+    const parsed = parseUberOfferLines([
+      'Ganhos de hoje',
+      'R$\u00A00,00',
+      '+R$\u00A012,00',
+      'UberX',
+      'R$\u00A043,05',
+      'Est. de R$1,36/km',
+      '4,82 (1136)',
+      'Verificado',
+      '+10% de ganhos Uber Pro',
+      'Viagem longa (mais de 30\u00A0min)',
+      '8\u00A0min (3.4\u00A0km)',
+      '51\u00A0minutos (28.2\u00A0km)',
+      'Tenho interesse',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(43.05);
+    expect(parsed!.input.pickupDistanceKm).toBeCloseTo(3.4);
+    expect(parsed!.input.tripDistanceKm).toBeCloseTo(28.2);
+    expect(parsed!.input.pickupDurationMin).toBe(8);
+    expect(parsed!.input.tripDurationMin).toBe(51);
+  });
+
   it('returns null when fare, distance, or duration is missing', () => {
     expect(parseUberOfferLines(['UberX', 'R$ 22,00', '15 min'])).toBeNull();
     expect(parseUberOfferLines(['UberX', '8,5 km', '15 min'])).toBeNull();

@@ -19,6 +19,7 @@ class UberOfferAccessibilityService : AccessibilityService() {
     private var pendingScanRunnable: Runnable? = null
     private var lastFingerprint = ""
     private var lastShownAtMs = 0L
+    private var lastImportantDiagAtMs = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -47,7 +48,6 @@ class UberOfferAccessibilityService : AccessibilityService() {
             lastScanAtMs = now
             scanUberWindows(sourceNode)
         } else {
-            // Trailing debounce: garante que não perdemos os textos finais após a animação do card abrir
             pendingScanRunnable?.let { mainHandler.removeCallbacks(it) }
             val runnable = Runnable {
                 lastScanAtMs = System.currentTimeMillis()
@@ -61,7 +61,6 @@ class UberOfferAccessibilityService : AccessibilityService() {
     private fun scanUberWindows(sourceNode: AccessibilityNodeInfo?) {
         val candidateRoots = mutableListOf<AccessibilityNodeInfo>()
 
-        // 1. Subir a partir do nó de origem do evento (pega popups flutuantes da Uber sobre outros apps!)
         if (sourceNode != null) {
             val sourceRoot = findRootNode(sourceNode)
             if (sourceRoot?.packageName?.toString() == UBER_DRIVER_PACKAGE) {
@@ -69,7 +68,6 @@ class UberOfferAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. Varrer TODAS as janelas interativas/sobrepostas pertencentes à Uber Driver
         try {
             val allWindows = windows
             if (allWindows != null) {
@@ -88,7 +86,6 @@ class UberOfferAccessibilityService : AccessibilityService() {
             // Ignore window enumeration race
         }
 
-        // 3. Fallback: rootInActiveWindow se for da Uber Driver
         try {
             val activeRoot = rootInActiveWindow
             if (activeRoot != null && activeRoot.packageName?.toString() == UBER_DRIVER_PACKAGE) {
@@ -101,13 +98,14 @@ class UberOfferAccessibilityService : AccessibilityService() {
         if (candidateRoots.isEmpty()) return
 
         var bestDiagnostic = "Uber ativa (0 textos)"
+        var bestHadDistanceOrTime = false
         val seenWindowIds = HashSet<Int>()
 
         for (root in candidateRoots) {
             val winId = root.windowId
             if (winId >= 0 && !seenWindowIds.add(winId)) continue
 
-            val collected = ArrayList<String>(64)
+            val collected = ArrayList<String>(96)
             try {
                 collectTexts(root, collected, depth = 0)
             } catch (_: Throwable) {
@@ -128,31 +126,45 @@ class UberOfferAccessibilityService : AccessibilityService() {
 
                 lastFingerprint = parsed.fingerprint
                 lastShownAtMs = now
+                lastImportantDiagAtMs = now
 
                 CapturePrefs.saveLastCapture(this, evaluation, isTest = false)
-                CapturePrefs.recordUberEvent(
-                    this,
-                    "Oferta detectada: ${UberOfferParser.formatBrl(evaluation.grossFare)} • ${UberOfferParser.formatKm(evaluation.totalDistanceKm)} • ${evaluation.verdictTitle}"
-                )
-                FloatingOverlayManager.show(
+                val shown = FloatingOverlayManager.show(
                     context = this,
                     eval = evaluation,
                     isTest = false,
                     useAccessibilityOverlay = true
                 )
+                val overlayTag = if (shown) "card exibido" else "overlay bloqueado"
+                CapturePrefs.recordUberEvent(
+                    this,
+                    "Oferta lida ($overlayTag): ${UberOfferParser.formatBrl(evaluation.grossFare)} • ${UberOfferParser.formatKm(evaluation.totalDistanceKm)} • ${evaluation.verdictTitle}"
+                )
                 return
             } else {
-                bestDiagnostic = "Janela Uber lida: ${UberOfferParser.diagnoseLines(collected)}"
+                val (msg, distCount, durCount) = UberOfferParser.diagnoseLines(collected)
+                val hasUseful = distCount > 0 || durCount > 0
+                if (hasUseful || !bestHadDistanceOrTime) {
+                    bestDiagnostic = "Janela Uber lida: $msg"
+                    bestHadDistanceOrTime = bestHadDistanceOrTime || hasUseful
+                }
             }
         }
 
-        CapturePrefs.recordUberEvent(this, bestDiagnostic)
+        val now = System.currentTimeMillis()
+        // Mantém o diagnóstico de uma oferta real ou janela com km/min visível sem ser sobrescrito pelo mapa vazio
+        if (bestHadDistanceOrTime) {
+            lastImportantDiagAtMs = now
+            CapturePrefs.recordUberEvent(this, bestDiagnostic)
+        } else if (now - lastImportantDiagAtMs > STICKY_DIAG_MS) {
+            CapturePrefs.recordUberEvent(this, bestDiagnostic)
+        }
     }
 
     private fun findRootNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var current: AccessibilityNodeInfo? = node
         var hops = 0
-        while (current != null && hops < 30) {
+        while (current != null && hops < 40) {
             val parent = try {
                 current.parent
             } catch (_: Throwable) {
@@ -221,7 +233,8 @@ class UberOfferAccessibilityService : AccessibilityService() {
         private const val UBER_DRIVER_PACKAGE = "com.ubercab.driver"
         private const val SCAN_MIN_INTERVAL_MS = 220L
         private const val DEDUP_WINDOW_MS = 12_000L
-        private const val MAX_DEPTH = 30
-        private const val MAX_NODES = 200
+        private const val STICKY_DIAG_MS = 180_000L
+        private const val MAX_DEPTH = 40
+        private const val MAX_NODES = 500
     }
 }

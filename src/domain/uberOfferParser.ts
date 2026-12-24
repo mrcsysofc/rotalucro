@@ -19,6 +19,19 @@ const NON_OFFER_MARKERS = [
   'rotalucro',
 ];
 
+const OFFER_CONFIRM_MARKERS = [
+  'aceitar',
+  'tenho interesse',
+  'exclusivo',
+  'uberx',
+  'uber comfort',
+  'uber black',
+  'uber flash',
+  'uber moto',
+  'uber bag',
+  'est. de r$',
+];
+
 const BONUS_FARE_MARKERS = [
   'inclui',
   'incluído',
@@ -36,19 +49,24 @@ const BONUS_FARE_MARKERS = [
   '/h',
 ];
 
+const DURATION_IGNORE_MARKERS = ['mais de', 'viagem longa', 'menos de'];
+
+function normalizeLine(raw: string): string {
+  // Inclui espaços Unicode inquebráveis (\u00A0, \u2007, \u202F) e zero-width (\u200B) usados pelo Android pt-BR
+  return raw.replace(/[\s\u00A0\u2007\u202F\u200B]+/g, ' ').trim();
+}
+
 /**
  * Extrai apenas dados numéricos de uma oferta de corrida da Uber (R$, km/m e min/h).
  * Nenhum nome de passageiro, endereço ou dado pessoal é retido.
  */
 export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null {
-  const lines = rawLines
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter((line) => line.length > 0);
-
+  const lines = rawLines.map(normalizeLine).filter((line) => line.length > 0);
   if (lines.length === 0) return null;
 
   const fullLower = lines.join(' | ').toLowerCase();
-  if (NON_OFFER_MARKERS.some((marker) => fullLower.includes(marker))) {
+  const hasOfferMarker = OFFER_CONFIRM_MARKERS.some((marker) => fullLower.includes(marker));
+  if (!hasOfferMarker && NON_OFFER_MARKERS.some((marker) => fullLower.includes(marker))) {
     return null;
   }
 
@@ -59,7 +77,8 @@ export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null 
 
   for (const line of lines) {
     const lower = line.toLowerCase();
-    const isBonusLine = BONUS_FARE_MARKERS.some((m) => lower.includes(m));
+    const isPlusSurge = /\+\s*R\$/i.test(line);
+    const isBonusLine = isPlusSurge || BONUS_FARE_MARKERS.some((m) => lower.includes(m));
     let match: RegExpExecArray | null;
     fareRegex.lastIndex = 0;
 
@@ -99,7 +118,6 @@ export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null 
           distancesKm.push(num);
         }
       } else if (unit === 'm') {
-        // Ignora números improváveis (ex: "1 m" ou "50000 m")
         if (num >= 50 && num <= 9999) {
           distancesKm.push(num / 1000);
         }
@@ -124,6 +142,11 @@ export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null 
     /(?:(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})\s*(?:min(?:utos?)?)?)|(?:(\d{1,3})\s*min(?:utos?)?)|(?:(\d{1,2})\s*h(?:oras?)?(?!\s*\/))/gi;
 
   for (const line of lines) {
+    const lower = line.toLowerCase();
+    if (DURATION_IGNORE_MARKERS.some((m) => lower.includes(m))) {
+      continue;
+    }
+
     let match: RegExpExecArray | null;
     durationRegex.lastIndex = 0;
     while ((match = durationRegex.exec(line)) !== null) {
@@ -133,7 +156,6 @@ export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null 
       } else if (match[3]) {
         totalMin = Number.parseInt(match[3], 10);
       } else if (match[4]) {
-        // Evita capturar "/h"
         const startIdx = match.index;
         const prevChar = startIdx > 0 ? line[startIdx - 1] : '';
         if (prevChar !== '/') {

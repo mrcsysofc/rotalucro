@@ -50,6 +50,19 @@ object UberOfferParser {
         "rotalucro"
     )
 
+    private val offerConfirmMarkers = listOf(
+        "aceitar",
+        "tenho interesse",
+        "exclusivo",
+        "uberx",
+        "uber comfort",
+        "uber black",
+        "uber flash",
+        "uber moto",
+        "uber bag",
+        "est. de r$"
+    )
+
     private val bonusFareMarkers = listOf(
         "inclui",
         "incluído",
@@ -67,6 +80,16 @@ object UberOfferParser {
         "/h"
     )
 
+    private val durationIgnoreMarkers = listOf(
+        "mais de",
+        "viagem longa",
+        "menos de"
+    )
+
+    // Normaliza espaços ASCII + espaços Unicode inquebráveis (\u00A0, \u2007, \u202F) e zero-width (\u200B)
+    private val unicodeSpacesRegex = Regex("""[\s\u00A0\u2007\u202F\u200B]+""")
+    private val plusSurgeRegex = Regex("""\+\s*R\$""", RegexOption.IGNORE_CASE)
+
     private val fareRegex = Regex(
         """R\$\s*(\d{1,4}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*[/\d])""",
         RegexOption.IGNORE_CASE
@@ -79,6 +102,10 @@ object UberOfferParser {
         """(?:(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})\s*(?:min(?:utos?)?)?)|(?:(\d{1,3})\s*min(?:utos?)?)|(?:(\d{1,2})\s*h(?:oras?)?(?!\s*/))""",
         RegexOption.IGNORE_CASE
     )
+
+    private fun normalizeLine(raw: String): String {
+        return raw.replace(unicodeSpacesRegex, " ").trim()
+    }
 
     fun parseLocaleNumber(raw: String): Double {
         val cleaned = raw.replace(Regex("""[^\d,.-]"""), "").trim()
@@ -102,8 +129,8 @@ object UberOfferParser {
         return if (parsed.isFinite() && parsed >= 0.0) parsed else 0.0
     }
 
-    fun diagnoseLines(rawLines: List<String>): String {
-        val lines = rawLines.map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }
+    fun diagnoseLines(rawLines: List<String>): Triple<String, Int, Int> {
+        val lines = rawLines.map(::normalizeLine).filter { it.isNotEmpty() }
         var fareCount = 0
         var distCount = 0
         var durCount = 0
@@ -112,18 +139,17 @@ object UberOfferParser {
             distCount += distRegex.findAll(line).count()
             durCount += durationRegex.findAll(line).count()
         }
-        return "${lines.size} textos lidos (${fareCount} R$, ${distCount} km/m, ${durCount} min)"
+        val msg = "${lines.size} textos lidos (${fareCount} R$, ${distCount} km/m, ${durCount} min)"
+        return Triple(msg, distCount, durCount)
     }
 
     fun parseOfferLines(rawLines: List<String>): ParsedNativeOffer? {
-        val lines = rawLines
-            .map { it.replace(Regex("""\s+"""), " ").trim() }
-            .filter { it.isNotEmpty() }
-
+        val lines = rawLines.map(::normalizeLine).filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
 
         val fullLower = lines.joinToString(" | ").lowercase(Locale.ROOT)
-        if (nonOfferMarkers.any { fullLower.contains(it) }) {
+        val hasOfferMarker = offerConfirmMarkers.any { fullLower.contains(it) }
+        if (!hasOfferMarker && nonOfferMarkers.any { fullLower.contains(it) }) {
             return null
         }
 
@@ -132,7 +158,8 @@ object UberOfferParser {
 
         for (line in lines) {
             val lower = line.lowercase(Locale.ROOT)
-            val isBonus = bonusFareMarkers.any { lower.contains(it) }
+            val isBonus = plusSurgeRegex.containsMatchIn(line) ||
+                bonusFareMarkers.any { lower.contains(it) }
             for (match in fareRegex.findAll(line)) {
                 val value = parseLocaleNumber(match.groupValues[1])
                 if (value in 3.0..2000.0) {
@@ -163,6 +190,9 @@ object UberOfferParser {
 
         val durationsMin = mutableListOf<Double>()
         for (line in lines) {
+            val lower = line.lowercase(Locale.ROOT)
+            if (durationIgnoreMarkers.any { lower.contains(it) }) continue
+
             for (match in durationRegex.findAll(line)) {
                 val hCombo = match.groupValues[1]
                 val mCombo = match.groupValues[2]
