@@ -26,7 +26,11 @@ export interface UberCaptureStatus {
   supported: boolean;
   overlayGranted: boolean;
   accessibilityEnabled: boolean;
+  serviceConnected: boolean;
   captureEnabled: boolean;
+  lastUberEventAt: number;
+  uberEventsCount: number;
+  lastDiagnostic: string;
   lastCapture: LastCapturedOffer | null;
 }
 
@@ -34,7 +38,11 @@ interface NativeUberCapture {
   getStatus(): Promise<{
     overlayGranted: boolean;
     accessibilityEnabled: boolean;
+    serviceConnected: boolean;
     captureEnabled: boolean;
+    lastUberEventAt: number;
+    uberEventsCount: number;
+    lastDiagnostic: string;
     lastCaptureJson: string | null;
   }>;
   syncSettings(
@@ -65,7 +73,11 @@ export async function getCaptureStatus(): Promise<UberCaptureStatus> {
       supported: false,
       overlayGranted: false,
       accessibilityEnabled: false,
+      serviceConnected: false,
       captureEnabled: false,
+      lastUberEventAt: 0,
+      uberEventsCount: 0,
+      lastDiagnostic: 'Disponível apenas no APK Android',
       lastCapture: null,
     };
   }
@@ -84,7 +96,11 @@ export async function getCaptureStatus(): Promise<UberCaptureStatus> {
     supported: true,
     overlayGranted: raw.overlayGranted,
     accessibilityEnabled: raw.accessibilityEnabled,
+    serviceConnected: Boolean(raw.serviceConnected),
     captureEnabled: raw.captureEnabled,
+    lastUberEventAt: raw.lastUberEventAt ?? 0,
+    uberEventsCount: raw.uberEventsCount ?? 0,
+    lastDiagnostic: raw.lastDiagnostic ?? 'Aguardando eventos da Uber Driver',
     lastCapture,
   };
 }

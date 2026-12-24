@@ -12,13 +12,13 @@ const PACKAGE_ADD_LINE = 'add(com.mrcsysofc.rotalucro.capture.UberCapturePackage
 
 const ACCESSIBILITY_CONFIG_XML = `<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canPerformGestures="false"
     android:canRetrieveWindowContent="true"
     android:description="@string/uber_accessibility_description"
-    android:notificationTimeout="350"
+    android:notificationTimeout="200"
     android:packageNames="com.ubercab.driver" />
 `;
 

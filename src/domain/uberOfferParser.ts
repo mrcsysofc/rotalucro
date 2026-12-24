@@ -21,6 +21,9 @@ const NON_OFFER_MARKERS = [
 
 const BONUS_FARE_MARKERS = [
   'inclui',
+  'incluído',
+  'incluido',
+  'est. de',
   'dinâmico',
   'dinamico',
   'bônus',
@@ -28,6 +31,7 @@ const BONUS_FARE_MARKERS = [
   'extra',
   'gorjeta',
   'taxa',
+  'uber pro',
   '/km',
   '/h',
 ];
@@ -51,7 +55,7 @@ export function parseUberOfferLines(rawLines: string[]): ParsedUberOffer | null 
   // 1. Extrair valor principal da corrida (R$)
   const primaryFares: number[] = [];
   const fallbackFares: number[] = [];
-  const fareRegex = /R\$\s*(\d{1,4}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*\/)/gi;
+  const fareRegex = /R\$\s*(\d{1,4}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*[/\d])/gi;
 
   for (const line of lines) {
     const lower = line.toLowerCase();

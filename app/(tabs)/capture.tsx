@@ -34,9 +34,22 @@ const INITIAL_STATUS: UberCaptureStatus = {
   supported: false,
   overlayGranted: false,
   accessibilityEnabled: false,
+  serviceConnected: false,
   captureEnabled: true,
+  lastUberEventAt: 0,
+  uberEventsCount: 0,
+  lastDiagnostic: 'Aguardando eventos da Uber Driver',
   lastCapture: null,
 };
+
+function formatTimeAgo(ts: number): string {
+  if (!ts) return 'ainda não recebido';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return `há ${diffSec}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `há ${diffMin} min`;
+  return `há ${Math.floor(diffMin / 60)}h`;
+}
 
 export default function CaptureScreen() {
   const { settings } = useAppState();
@@ -97,7 +110,7 @@ export default function CaptureScreen() {
     if (!shown) {
       Alert.alert(
         'Permissão necessária',
-        'Ative primeiro a permissão "Sobrepor a outros apps" (Passo 1) para exibir o card flutuante.'
+        'Ative "Sobrepor a outros apps" (Passo 1) ou a Acessibilidade (Passo 2) para exibir o card flutuante.'
       );
       return;
     }
@@ -105,7 +118,10 @@ export default function CaptureScreen() {
   };
 
   const isFullyReady =
-    status.supported && status.overlayGranted && status.accessibilityEnabled && status.captureEnabled;
+    status.supported &&
+    status.accessibilityEnabled &&
+    status.serviceConnected &&
+    status.captureEnabled;
 
   const lastVerdictStyle = status.lastCapture
     ? getVerdictStyle(status.lastCapture.verdict)
@@ -316,6 +332,37 @@ export default function CaptureScreen() {
           </Pressable>
         </View>
       </View>
+
+      {/* Live Diagnostic Panel */}
+      {status.supported ? (
+        <View style={styles.card}>
+          <View style={styles.stepTop}>
+            <Text style={styles.cardTitle}>Diagnóstico da Leitura</Text>
+            <Pressable onPress={() => void refreshStatus()}>
+              <Text style={styles.refreshLink}>Atualizar</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.bodyText}>
+            Serviço conectado:{' '}
+            <Text
+              style={[
+                styles.bold,
+                { color: status.serviceConnected ? Palette.accept : Palette.consider },
+              ]}>
+              {status.serviceConnected
+                ? 'Sim (pronto para ler a Uber)'
+                : status.accessibilityEnabled
+                ? 'Desconectado — desligue e ligue a Acessibilidade'
+                : 'Não ativado'}
+            </Text>
+          </Text>
+          <Text style={styles.bodyText}>
+            Eventos da Uber: <Text style={styles.bold}>{status.uberEventsCount}</Text> (
+            {formatTimeAgo(status.lastUberEventAt)})
+          </Text>
+          <Text style={styles.diagMessage}>{status.lastDiagnostic}</Text>
+        </View>
+      ) : null}
 
       {/* Last Captured Numeric Summary */}
       {status.lastCapture && lastVerdictStyle ? (
@@ -579,5 +626,19 @@ const styles = StyleSheet.create({
     color: Palette.accent,
     fontSize: 15,
     fontWeight: '800',
+  },
+  refreshLink: {
+    color: Palette.info,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  diagMessage: {
+    color: Palette.text,
+    fontSize: 12.5,
+    backgroundColor: Palette.surfaceElevated,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: 10,
   },
 });

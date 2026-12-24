@@ -25,13 +25,19 @@ class UberCaptureModule(private val reactContext: ReactApplicationContext) :
                 true
             }
             val accessibilityEnabled = isAccessibilityServiceEnabled()
+            val serviceConnected = UberOfferAccessibilityService.activeInstance != null
             val captureEnabled = CapturePrefs.isEnabled(reactContext)
             val lastCaptureJson = CapturePrefs.getLastCaptureJson(reactContext)
+            val diag = CapturePrefs.getDiagnostic(reactContext)
 
             val map = Arguments.createMap().apply {
                 putBoolean("overlayGranted", overlayGranted)
                 putBoolean("accessibilityEnabled", accessibilityEnabled)
+                putBoolean("serviceConnected", serviceConnected)
                 putBoolean("captureEnabled", captureEnabled)
+                putDouble("lastUberEventAt", diag.lastUberEventAt.toDouble())
+                putInt("uberEventsCount", diag.uberEventsCount)
+                putString("lastDiagnostic", diag.lastMessage)
                 if (lastCaptureJson != null) {
                     putString("lastCaptureJson", lastCaptureJson)
                 } else {
@@ -66,7 +72,7 @@ class UberCaptureModule(private val reactContext: ReactApplicationContext) :
     fun setCaptureEnabled(enabled: Boolean) {
         CapturePrefs.setEnabled(reactContext, enabled)
         if (!enabled) {
-            FloatingOverlayManager.hide(reactContext)
+            FloatingOverlayManager.hide()
         }
     }
 
@@ -107,21 +113,14 @@ class UberCaptureModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun showTestOverlay(promise: Promise) {
-        val canDraw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(reactContext)
-        } else {
-            true
-        }
-        if (!canDraw) {
-            promise.resolve(false)
-            return
-        }
-
         val sampleLines = listOf(
             "UberX",
-            "R$ 24,50",
-            "5 min (1,8 km) de distância",
-            "Viagem de 18 min (8,4 km)"
+            "Exclusivo",
+            "R$ 23,02",
+            "Est. de R$1,17/km",
+            "+R$ 1,75 incluído",
+            "6 min (2.4 km)",
+            "24 minutos (17.2 km)"
         )
         val parsed = UberOfferParser.parseOfferLines(sampleLines)
         if (parsed == null) {
@@ -132,13 +131,30 @@ class UberCaptureModule(private val reactContext: ReactApplicationContext) :
         val settings = CapturePrefs.getSettings(reactContext)
         val eval = UberOfferParser.evaluateOffer(parsed, settings)
         CapturePrefs.saveLastCapture(reactContext, eval, isTest = true)
-        FloatingOverlayManager.show(reactContext, eval, isTest = true)
-        promise.resolve(true)
+
+        val activeService = UberOfferAccessibilityService.activeInstance
+        val shown = if (activeService != null) {
+            FloatingOverlayManager.show(
+                context = activeService,
+                eval = eval,
+                isTest = true,
+                useAccessibilityOverlay = true
+            )
+        } else {
+            FloatingOverlayManager.show(
+                context = reactContext,
+                eval = eval,
+                isTest = true,
+                useAccessibilityOverlay = false
+            )
+        }
+
+        promise.resolve(shown)
     }
 
     @ReactMethod
     fun hideOverlay() {
-        FloatingOverlayManager.hide(reactContext)
+        FloatingOverlayManager.hide()
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {

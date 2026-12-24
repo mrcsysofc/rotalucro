@@ -63,6 +63,53 @@ describe('parseUberOfferLines', () => {
     expect(parsed).toBeNull();
   });
 
+  it('parses real Uber Driver Brazil offer screenshot 1 (R$ 23,02 with Est. R$/km and +R$ 1,75 incluído)', () => {
+    const parsed = parseUberOfferLines([
+      'UberX',
+      'Exclusivo',
+      'R$ 23,02',
+      'Est. de R$1,17/km',
+      '4,87 (509)',
+      '+R$ 1,75 incluído',
+      '+10% de ganhos Uber Pro',
+      '6 min (2.4 km)',
+      'Rua do Lírio, Parque Primavera, Aparecida de Goiânia',
+      '24 minutos (17.2 km)',
+      'Rodoviária de Goiânia, Saída Norte (Lojas Americanas), Setor Central',
+      'Aceitar',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(23.02);
+    expect(parsed!.input.pickupDistanceKm).toBeCloseTo(2.4);
+    expect(parsed!.input.tripDistanceKm).toBeCloseTo(17.2);
+    expect(parsed!.input.pickupDurationMin).toBe(6);
+    expect(parsed!.input.tripDurationMin).toBe(24);
+  });
+
+  it('parses real Uber Driver Brazil overlay screenshot 2 (R$ 14,03 with Est. R$1,53/km)', () => {
+    const parsed = parseUberOfferLines([
+      'UberX',
+      'Exclusivo',
+      'R$ 14,03',
+      'Est. de R$1,53/km',
+      '4,92 (686)',
+      '+10% de ganhos Uber Pro',
+      '5 min (1.8 km)',
+      'Rua Paraíso, Jardim Paraíso, Aparecida de Goiânia',
+      '11 minutos (7.4 km)',
+      'R. Das Acácias com Av. Chile e R. 05, Residencial Brasicon, Aparecida de Goiânia',
+      'Aceitar',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(14.03);
+    expect(parsed!.input.pickupDistanceKm).toBeCloseTo(1.8);
+    expect(parsed!.input.tripDistanceKm).toBeCloseTo(7.4);
+    expect(parsed!.input.pickupDurationMin).toBe(5);
+    expect(parsed!.input.tripDurationMin).toBe(11);
+  });
+
   it('returns null when fare, distance, or duration is missing', () => {
     expect(parseUberOfferLines(['UberX', 'R$ 22,00', '15 min'])).toBeNull();
     expect(parseUberOfferLines(['UberX', '8,5 km', '15 min'])).toBeNull();

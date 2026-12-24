@@ -20,73 +20,115 @@ import kotlin.math.roundToInt
 object FloatingOverlayManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentView: View? = null
+    private var activeWindowManager: WindowManager? = null
     private var dismissRunnable: Runnable? = null
-    private const val AUTO_DISMISS_MS = 14_000L
+    private const val AUTO_DISMISS_MS = 16_000L
 
-    fun show(context: Context, eval: NativeOfferEvaluation, isTest: Boolean = false) {
-        val appContext = context.applicationContext
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) {
-            return
+    /**
+     * Exibe o card flutuante no topo da tela.
+     * Quando chamado a partir do AccessibilityService (useAccessibilityOverlay = true),
+     * usa TYPE_ACCESSIBILITY_OVERLAY para ficar ACIMA do card flutuante da Uber e funcionar
+     * de forma confiável em segundo plano no Xiaomi (MIUI/HyperOS).
+     */
+    fun show(
+        context: Context,
+        eval: NativeOfferEvaluation,
+        isTest: Boolean = false,
+        useAccessibilityOverlay: Boolean = false
+    ): Boolean {
+        val canUseAccessibility =
+            useAccessibilityOverlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1
+        val canUseAppOverlay =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+
+        if (!canUseAccessibility && !canUseAppOverlay) {
+            return false
         }
 
+        val windowContext = if (canUseAccessibility) context else context.applicationContext
+
         mainHandler.post {
-            hideInternal(appContext)
-            try {
-                val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                val card = buildOverlayView(appContext, eval, isTest) {
-                    hideInternal(appContext)
+            hideInternal()
+            val layoutType = when {
+                canUseAccessibility -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else -> @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            }
+
+            if (!tryAttachOverlay(windowContext, eval, isTest, layoutType)) {
+                // Fallback para TYPE_APPLICATION_OVERLAY se TYPE_ACCESSIBILITY_OVERLAY falhar por algum motivo
+                if (canUseAccessibility && canUseAppOverlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    tryAttachOverlay(
+                        context.applicationContext,
+                        eval,
+                        isTest,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    )
                 }
-
-                val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                } else {
-                    @Suppress("DEPRECATION")
-                    WindowManager.LayoutParams.TYPE_PHONE
-                }
-
-                val marginPx = dp(appContext, 14)
-                val screenWidth = appContext.resources.displayMetrics.widthPixels
-                val targetWidth = (screenWidth - marginPx * 2).coerceAtMost(dp(appContext, 420))
-
-                val params = WindowManager.LayoutParams(
-                    targetWidth,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    layoutType,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    y = dp(appContext, 44)
-                }
-
-                wm.addView(card, params)
-                currentView = card
-
-                val runnable = Runnable { hideInternal(appContext) }
-                dismissRunnable = runnable
-                mainHandler.postDelayed(runnable, AUTO_DISMISS_MS)
-            } catch (_: Throwable) {
-                currentView = null
             }
         }
+        return true
     }
 
-    fun hide(context: Context) {
-        val appContext = context.applicationContext
-        mainHandler.post {
-            hideInternal(appContext)
+    private fun tryAttachOverlay(
+        windowContext: Context,
+        eval: NativeOfferEvaluation,
+        isTest: Boolean,
+        layoutType: Int
+    ): Boolean {
+        return try {
+            val wm = windowContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val card = buildOverlayView(windowContext, eval, isTest) {
+                hideInternal()
+            }
+
+            val marginPx = dp(windowContext, 14)
+            val screenWidth = windowContext.resources.displayMetrics.widthPixels
+            val targetWidth = (screenWidth - marginPx * 2).coerceAtMost(dp(windowContext, 420))
+
+            val params = WindowManager.LayoutParams(
+                targetWidth,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = dp(windowContext, 44)
+            }
+
+            wm.addView(card, params)
+            currentView = card
+            activeWindowManager = wm
+
+            val runnable = Runnable { hideInternal() }
+            dismissRunnable = runnable
+            mainHandler.postDelayed(runnable, AUTO_DISMISS_MS)
+            true
+        } catch (_: Throwable) {
+            currentView = null
+            activeWindowManager = null
+            false
         }
     }
 
-    private fun hideInternal(appContext: Context) {
+    fun hide() {
+        mainHandler.post {
+            hideInternal()
+        }
+    }
+
+    private fun hideInternal() {
         dismissRunnable?.let { mainHandler.removeCallbacks(it) }
         dismissRunnable = null
         val view = currentView ?: return
+        val wm = activeWindowManager
         currentView = null
+        activeWindowManager = null
         try {
-            val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            wm.removeView(view)
+            wm?.removeView(view)
         } catch (_: Throwable) {
             // Ignore if already detached
         }
@@ -115,15 +157,14 @@ object FloatingOverlayManager {
             val padV = dp(context, 12)
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F20D131B"))
+                setColor(Color.parseColor("#F50D131B"))
                 cornerRadius = dp(context, 18).toFloat()
                 setStroke(dp(context, 2), accentColor)
             }
-            elevation = dp(context, 10).toFloat()
+            elevation = dp(context, 12).toFloat()
             setOnClickListener { onDismiss() }
         }
 
-        // Top row: Verdict pill + platform/mode + close button
         val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -164,7 +205,6 @@ object FloatingOverlayManager {
         topRow.addView(closeBtn)
         container.addView(topRow)
 
-        // Primary KPI row: R$/km and R$/hora
         val kpiRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             val lp = LinearLayout.LayoutParams(
@@ -199,7 +239,6 @@ object FloatingOverlayManager {
         kpiRow.addView(profitCol)
         container.addView(kpiRow)
 
-        // Footer detail line
         val footer = TextView(context).apply {
             val mins = eval.totalDurationMin.roundToInt()
             text = "Oferta ${UberOfferParser.formatBrl(eval.grossFare)} • ${UberOfferParser.formatKm(eval.totalDistanceKm)} • $mins min • Toque para fechar"

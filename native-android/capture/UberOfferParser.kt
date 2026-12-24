@@ -52,6 +52,9 @@ object UberOfferParser {
 
     private val bonusFareMarkers = listOf(
         "inclui",
+        "incluído",
+        "incluido",
+        "est. de",
         "dinâmico",
         "dinamico",
         "bônus",
@@ -59,12 +62,13 @@ object UberOfferParser {
         "extra",
         "gorjeta",
         "taxa",
+        "uber pro",
         "/km",
         "/h"
     )
 
     private val fareRegex = Regex(
-        """R\$\s*(\d{1,4}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*/)""",
+        """R\$\s*(\d{1,4}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*[/\d])""",
         RegexOption.IGNORE_CASE
     )
     private val distRegex = Regex(
@@ -96,6 +100,19 @@ object UberOfferParser {
 
         val parsed = normalized.toDoubleOrNull() ?: 0.0
         return if (parsed.isFinite() && parsed >= 0.0) parsed else 0.0
+    }
+
+    fun diagnoseLines(rawLines: List<String>): String {
+        val lines = rawLines.map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }
+        var fareCount = 0
+        var distCount = 0
+        var durCount = 0
+        for (line in lines) {
+            fareCount += fareRegex.findAll(line).count()
+            distCount += distRegex.findAll(line).count()
+            durCount += durationRegex.findAll(line).count()
+        }
+        return "${lines.size} textos lidos (${fareCount} R$, ${distCount} km/m, ${durCount} min)"
     }
 
     fun parseOfferLines(rawLines: List<String>): ParsedNativeOffer? {

@@ -12,6 +12,12 @@ data class CaptureSettings(
     val cautionTolerancePercent: Double
 )
 
+data class CaptureDiagnostic(
+    val lastUberEventAt: Long,
+    val uberEventsCount: Int,
+    val lastMessage: String
+)
+
 object CapturePrefs {
     private const val PREFS_NAME = "rotalucro_capture_prefs"
     private const val KEY_ENABLED = "capture_enabled"
@@ -21,6 +27,9 @@ object CapturePrefs {
     private const val KEY_MIN_PER_HOUR = "min_per_hour"
     private const val KEY_TOLERANCE = "caution_tolerance"
     private const val KEY_LAST_CAPTURE = "last_capture_json"
+    private const val KEY_LAST_UBER_EVENT_AT = "last_uber_event_at"
+    private const val KEY_UBER_EVENTS_COUNT = "uber_events_count"
+    private const val KEY_LAST_DIAGNOSTIC = "last_diagnostic_msg"
 
     fun getSettings(context: Context): CaptureSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -68,6 +77,26 @@ object CapturePrefs {
     fun isEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_ENABLED, true)
+    }
+
+    fun recordUberEvent(context: Context, message: String) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val count = prefs.getInt(KEY_UBER_EVENTS_COUNT, 0) + 1
+        prefs.edit()
+            .putLong(KEY_LAST_UBER_EVENT_AT, System.currentTimeMillis())
+            .putInt(KEY_UBER_EVENTS_COUNT, count)
+            .putString(KEY_LAST_DIAGNOSTIC, message)
+            .apply()
+    }
+
+    fun getDiagnostic(context: Context): CaptureDiagnostic {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return CaptureDiagnostic(
+            lastUberEventAt = prefs.getLong(KEY_LAST_UBER_EVENT_AT, 0L),
+            uberEventsCount = prefs.getInt(KEY_UBER_EVENTS_COUNT, 0),
+            lastMessage = prefs.getString(KEY_LAST_DIAGNOSTIC, "Aguardando eventos da Uber Driver")
+                ?: "Aguardando eventos da Uber Driver"
+        )
     }
 
     fun saveLastCapture(context: Context, eval: NativeOfferEvaluation, isTest: Boolean) {
