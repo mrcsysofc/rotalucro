@@ -9,7 +9,15 @@ Simulador rápido de corridas e calculadora de ganhos para motoristas de aplicat
 - **Meu Carro & Metas**: cálculo automático de custo/km por combustível (Gasolina, Etanol, GNV ou Elétrico) + reserva de manutenção, ou modo manual.
 - **Histórico offline**: salva simulações no aparelho (`AsyncStorage`) com resumo de médias e contagem por veredito.
 
-## Como testar no celular (Expo Go)
+## Como instalar direto no Android (sem computador)
+
+A cada atualização na branch `main`, o GitHub Actions compila automaticamente o app na nuvem e publica o instalador na aba **Releases**:
+
+1. Abra [Releases do repositório](https://github.com/mrcsysofc/rotalucro/releases/tag/latest-android) no navegador do seu celular.
+2. Em **Assets**, toque em **`RotaLucro.apk`** para baixar.
+3. Toque no arquivo baixado e confirme a instalação (se o Android pedir, permita instalar apps desconhecidos para o navegador).
+
+## Como testar no celular com PC (Expo Go)
 
 1. Instale o aplicativo **Expo Go** no celular:
    - Android: Google Play Store
