@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../domain/platforms';
 import { AppSettings, RideEvaluation, RideInput, SavedSimulation } from '../domain/types';
+import { syncNativeCaptureSettings } from '../native/uberCapture';
 import { loadHistory, loadSettings, saveHistory, saveSettings } from '../storage/storage';
 
 interface AppContextValue {
@@ -30,6 +31,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       if (!active) return;
       setSettings(storedSettings);
+      syncNativeCaptureSettings(storedSettings);
       setHistory(storedHistory);
       setIsLoaded(true);
     })();
@@ -43,6 +45,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSettings((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
         void saveSettings(next);
+        syncNativeCaptureSettings(next);
         return next;
       });
     },
@@ -52,6 +55,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resetSettings = useCallback(() => {
     setSettings(DEFAULT_SETTINGS);
     void saveSettings(DEFAULT_SETTINGS);
+    syncNativeCaptureSettings(DEFAULT_SETTINGS);
   }, []);
 
   const addSimulation = useCallback(

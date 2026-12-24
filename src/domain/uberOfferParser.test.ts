@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { parseUberOfferLines } from './uberOfferParser';
+
+describe('parseUberOfferLines', () => {
+  it('parses standard Uber Driver Brazil offer with pickup + trip and dynamic bonus text', () => {
+    const parsed = parseUberOfferLines([
+      'UberX',
+      'R$ 24,50',
+      'Inclui R$ 3,50 de preço dinâmico',
+      '5 min (1,8 km) de distância',
+      'Av. Paulista, 1000',
+      'Viagem de 18 min (8,4 km)',
+      'Rua Augusta, 500',
+      'Aceitar',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(24.5);
+    expect(parsed!.input.pickupDistanceKm).toBeCloseTo(1.8);
+    expect(parsed!.input.tripDistanceKm).toBeCloseTo(8.4);
+    expect(parsed!.input.pickupDurationMin).toBe(5);
+    expect(parsed!.input.tripDurationMin).toBe(18);
+  });
+
+  it('parses pickup distance in meters and trip in km', () => {
+    const parsed = parseUberOfferLines([
+      'Uber Flash',
+      'R$ 15,20',
+      '3 min (750 m)',
+      '14 min (6,2 km)',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(15.2);
+    expect(parsed!.input.pickupDistanceKm).toBeCloseTo(0.75);
+    expect(parsed!.input.tripDistanceKm).toBeCloseTo(6.2);
+    expect(parsed!.input.pickupDurationMin).toBe(3);
+    expect(parsed!.input.tripDurationMin).toBe(14);
+  });
+
+  it('parses hour + minute trip durations', () => {
+    const parsed = parseUberOfferLines([
+      'Uber Comfort',
+      'R$ 98,00',
+      '4 min (1,2 km)',
+      '1 h 15 min (48,5 km)',
+    ]);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.input.fare).toBeCloseTo(98);
+    expect(parsed!.input.pickupDurationMin).toBe(4);
+    expect(parsed!.input.tripDurationMin).toBe(75);
+  });
+
+  it('ignores non-offer screens like earnings summary or receipt', () => {
+    const parsed = parseUberOfferLines([
+      'Ganhos de hoje',
+      'R$ 215,00',
+      '120 km',
+      '4 h 30 min',
+    ]);
+
+    expect(parsed).toBeNull();
+  });
+
+  it('returns null when fare, distance, or duration is missing', () => {
+    expect(parseUberOfferLines(['UberX', 'R$ 22,00', '15 min'])).toBeNull();
+    expect(parseUberOfferLines(['UberX', '8,5 km', '15 min'])).toBeNull();
+  });
+});

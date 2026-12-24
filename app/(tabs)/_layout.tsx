@@ -1,10 +1,13 @@
 import { Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Palette } from '@/src/theme/theme';
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 10);
+
   return (
     <Tabs
       screenOptions={{
@@ -23,12 +26,12 @@ export default function TabLayout() {
           backgroundColor: Palette.surface,
           borderTopColor: Palette.border,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 64,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+          height: 58 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: '600',
         },
       }}>
@@ -45,7 +48,25 @@ export default function TabLayout() {
                 web: 'speed',
               }}
               tintColor={color}
-              size={24}
+              size={22}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="capture"
+        options={{
+          title: 'Captura',
+          headerTitle: 'Captura Automática (Uber)',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{
+                ios: 'bolt.fill',
+                android: 'bolt',
+                web: 'bolt',
+              }}
+              tintColor={color}
+              size={22}
             />
           ),
         }}
@@ -63,7 +84,7 @@ export default function TabLayout() {
                 web: 'history',
               }}
               tintColor={color}
-              size={24}
+              size={22}
             />
           ),
         }}
@@ -81,7 +102,7 @@ export default function TabLayout() {
                 web: 'directions_car',
               }}
               tintColor={color}
-              size={24}
+              size={22}
             />
           ),
         }}
